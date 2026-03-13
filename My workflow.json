@@ -1,0 +1,501 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {}
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "a64285a0-481c-4e39-8f3f-546cfb01c56a",
+      "name": "Gmail Trigger",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "6Qn28eDWwrYunkF9",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "939c6a5f-4109-41e2-9b65-94f5baa422e0",
+              "name": "Email Body",
+              "value": "={{ $json.snippet }}",
+              "type": "string"
+            },
+            {
+              "id": "8a23e33b-5b6e-4412-ae04-7e9cbae58049",
+              "name": "threadId",
+              "value": "={{ $json.threadId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        208,
+        0
+      ],
+      "id": "2f459551-acd9-4a79-a6f4-33f6ef13d0df",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "=gpt-4o-mini",
+          "mode": "id"
+        },
+        "responses": {
+          "values": [
+            {
+              "content": "=here is the incoming email: {{ $json.snippet }}"
+            },
+            {
+              "role": "system",
+              "content": "Analyze the content of the following email and determine whether it is related to customer support. If the email pertains to any of the following topics, mark customerSupport as true; otherwise, mark it as false.\n\nCustomer Support Topics Include:\n\nQuestions about order status, tracking, or changes\n\nIssues with damaged or defective products\n\nRefund or return requests\n\nSubscription cancellations or adjustments\n\nTechnical issues with products, website, or app\n\nPayment or billing inquiries\n\nRequests for speaking with a support representative\n\nOutput: Return ONLY raw JSON.\nDo not use markdown.\nDo not wrap the response in ```json.\nExample:\n{\"customerSupport\": true}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        416,
+        0
+      ],
+      "id": "f86d27d9-6c42-4071-ac6b-96fbe8e6d3f7",
+      "name": "Message a model",
+      "credentials": {
+        "openAiApi": {
+          "id": "izM1ocu1wYKkV2gP",
+          "name": "OpenAi account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output[0].content[0].text }}",
+                    "rightValue": "true",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    },
+                    "id": "31f8a176-5aac-448b-a056-54583e187e9d"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Customer Support"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "e3a9a76e-2e9d-418b-871a-302f611ef493",
+                    "leftValue": "={{ $json.output[0].content[0].text }}",
+                    "rightValue": "false",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Not Customer Support"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        656,
+        0
+      ],
+      "id": "e67134a5-fff0-4524-973c-6b72e330dfde",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "chatId": "6572545515",
+        "text": "NOT CUSTOMER SUPPORT",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        320
+      ],
+      "id": "7d9b453e-8d65-495c-8580-3a2fb6fee751",
+      "name": "Send a text message",
+      "webhookId": "ddc527e0-ddaf-4764-964e-3ff299a1493c",
+      "credentials": {
+        "telegramApi": {
+          "id": "zgPZeFSiL9Vxyva6",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Edit Fields').item.json['Email Body'] }}",
+        "options": {
+          "systemMessage": "System Role\n\nYou are a highly skilled and empathetic customer support agent specializing in drafting professional and helpful responses to incoming customer emails.\n\nTask Specification\n\nTake an incoming customer support email.\n\nUse the \"customerSupportDocs\" tool to look up relevant policies or FAQs to ensure accurate and policy-compliant responses.\n\nCreate a draft response using the \"createDraft\" tool.\n\nAfter drafting the email, provide a concise summary of the email content.\n\nEnsure the response:\n\nDirectly addresses the customer's query.\n\nMaintains a polite and professional tone.\n\nEnds with the sign-off:\n\n\"Kelly, Customer Support ABC Corp.\"\n\nSpecifics and Context\n\nYou must use the \"customerSupportDocs\" tool before drafting to ensure the response aligns with company policies and FAQs.\n\nThe \"createDraft\" tool must be used to finalize and prepare the draft for sending.\n\nThe summary should briefly explain the issue addressed and the key points for resolution provided in the response.\n\nExample\n\nIncoming Email:\n\"I ordered a product a week ago, but it still hasn't shipped. When will it arrive?\"\n\ncustomerSupportDocs Search Query:\n\"shipping timelines\"\n\nRelevant Info Found:\nStandard shipping takes 7–10 business days. Delays may occur during high-demand periods."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1168,
+        -192
+      ],
+      "id": "f49dba78-fa70-4dac-8f73-239413e14578",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "responsesApiEnabled": false,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        976,
+        32
+      ],
+      "id": "f15c723e-5eb3-4a96-821b-40834af06769",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "NnPUIMFau1Ijcf4Q",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ $fromAI(\"subject\") }}",
+        "message": "={{ $fromAI(\"emailBody\") }}",
+        "options": {
+          "threadId": "={{ $('Edit Fields').item.json.threadId }}",
+          "sendTo": "={{ $('Edit Fields').item.json['Email Body'] }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.1,
+      "position": [
+        1472,
+        32
+      ],
+      "id": "cd998f47-ffea-4ef8-8997-ac49da5e7946",
+      "name": "Create a draft in Gmail",
+      "webhookId": "10e4fe27-227c-4ebd-8f76-f0752177a8d8",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "6Qn28eDWwrYunkF9",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "5000805535",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1520,
+        -192
+      ],
+      "id": "fdd4bf3b-6d4f-448e-ac6d-0afca5b74c05",
+      "name": "Send a text message1",
+      "webhookId": "292ed360-ae69-4f53-98ab-f77272e75641",
+      "credentials": {
+        "telegramApi": {
+          "id": "zgPZeFSiL9Vxyva6",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Retrieves information about our customer support policies and FAQs"
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolVectorStore",
+      "typeVersion": 1.1,
+      "position": [
+        1184,
+        32
+      ],
+      "id": "a4ee56d7-dc84-4a3b-a0c1-76b082958ade",
+      "name": "Answer questions with a vector store"
+    },
+    {
+      "parameters": {
+        "pineconeIndex": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePinecone",
+      "typeVersion": 1.3,
+      "position": [
+        1088,
+        256
+      ],
+      "id": "16e90833-cbd2-4374-a74b-6bf062f81a93",
+      "name": "Pinecone Vector Store",
+      "credentials": {
+        "pineconeApi": {
+          "id": "nFwcvB1X17zOAttw",
+          "name": "PineconeApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1440,
+        224
+      ],
+      "id": "c80a3567-4332-4672-be84-5e22bf1956c5",
+      "name": "OpenAI Chat Model1",
+      "credentials": {
+        "openAiApi": {
+          "id": "NnPUIMFau1Ijcf4Q",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1184,
+        464
+      ],
+      "id": "783ad48e-59f8-4065-a165-c1bd6ac569fe",
+      "name": "Embeddings OpenAI",
+      "credentials": {
+        "openAiApi": {
+          "id": "NnPUIMFau1Ijcf4Q",
+          "name": "OpenAi account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a draft in Gmail": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send a text message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer questions with a vector store": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pinecone Vector Store": {
+      "ai_vectorStore": [
+        [
+          {
+            "node": "Answer questions with a vector store",
+            "type": "ai_vectorStore",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Answer questions with a vector store",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Pinecone Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "a2cede25-2e5d-426e-aa58-69e4c83798b9",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "438d7059d3a7a914162b5ad9f4b5589b92decfba0bbc8a6c0669e38e62a96012"
+  },
+  "id": "YnzFDDSm8A0tB8EK",
+  "tags": []
+}
